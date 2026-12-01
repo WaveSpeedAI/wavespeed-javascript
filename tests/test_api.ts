@@ -317,6 +317,43 @@ describe('Client', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
+  test('run and runNoThrow carry object outputs and details', async () => {
+    const data = {
+      id: 'req-123',
+      status: 'completed',
+      outputs: [{ url: 'https://example.com/a.mp4', duration: 5 }],
+      details: { clips: [{ start: 0, end: 5 }] }
+    };
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data }),
+    });
+    const client = new Client('test-key');
+
+    for (const enableSyncMode of [false, true]) {
+      const result = await client.run('wavespeed-ai/z-image/turbo', { prompt: 'test' }, { enableSyncMode });
+      expect(result).toEqual({ outputs: data.outputs, details: data.details });
+
+      const noThrow = await client.runNoThrow('wavespeed-ai/z-image/turbo', { prompt: 'test' }, { enableSyncMode });
+      expect(noThrow.outputs).toEqual(data.outputs);
+      expect(noThrow.details).toEqual(data.details);
+    }
+  });
+
+  test('run result has no details key when the API returns none', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { status: 'completed', outputs: ['https://example.com/out.png'] } }),
+    });
+
+    const client = new Client('test-key');
+    const result = await client.run('wavespeed-ai/z-image/turbo', { prompt: 'test' }, { enableSyncMode: true });
+
+    expect(result).toEqual({ outputs: ['https://example.com/out.png'] });
+  });
+
   test('run sync mode failure', async () => {
     const mockResponse = {
       ok: true,

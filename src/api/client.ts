@@ -237,6 +237,7 @@ export interface RunDetail {
  */
 export interface RunNoThrowResult {
   outputs: any[] | null;      // Model outputs (null if failed)
+  details?: Record<string, any>; // Structured information about the outputs, when the model returns it
   detail: RunDetail;          // Detailed information including taskId
 }
 
@@ -536,6 +537,18 @@ export class Client {
   }
 
   /**
+   * Build the result of a completed prediction: "outputs", plus the optional
+   * "details" object when the API returned one.
+   */
+  private _completedResult(data: Record<string, any>): { outputs: any[]; details?: Record<string, any> } {
+    const result: { outputs: any[]; details?: Record<string, any> } = { outputs: data.outputs || [] };
+    if (data.details != null) {
+      result.details = data.details;
+    }
+    return result;
+  }
+
+  /**
    * Wait for prediction to complete.
    *
    * Args:
@@ -573,7 +586,7 @@ export class Client {
       const status = data.status;
 
       if (status === 'completed') {
-        return { outputs: data.outputs || [] };
+        return this._completedResult(data);
       }
 
       if (TERMINAL_FAILURE_STATUSES.has(status)) {
@@ -675,7 +688,7 @@ export class Client {
           if (status !== 'completed') {
             throw this._syncModeError(data, model);
           }
-          return { outputs: data.outputs || [] };
+          return this._completedResult(data);
         }
 
         if (requestId) {
@@ -782,7 +795,7 @@ export class Client {
           }
 
           return {
-            outputs: data.outputs || [],
+            ...this._completedResult(data),
             detail: {
               taskId,
               status: 'completed',
@@ -796,6 +809,7 @@ export class Client {
           const result = await this._wait(requestId, timeout, pollInterval);
           return {
             outputs: result.outputs,
+            ...(result.details != null ? { details: result.details } : {}),
             detail: {
               taskId: requestId,
               status: 'completed',
